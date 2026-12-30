@@ -1,0 +1,81 @@
+import {library} from '../src/review/engine.ts'
+import {backup} from '../src/core/results.ts'
+import {preset} from '../src/core/spec.ts'
+import {serve,btn,shot} from './qa-server.mjs'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+const make=(obj,name='fixture.json',mimeType='application/json')=>({name,mimeType,buffer:Buffer.isBuffer(obj)?obj:Buffer.from(JSON.stringify(obj))})
+await serve(async({page:p,url,context})=>{
+  const click=name=>btn(p,name).click()
+  const see=s=>p.getByText(s,{exact:false}).first().waitFor()
+  const upload=async(name,file)=>{
+    const next=p.waitForEvent('filechooser')
+    await click(name)
+    await (await next).setFiles(file)
+  }
+  const download=async name=>{
+    const response=p.waitForEvent('download')
+    await click(name)
+    return JSON.parse(readFileSync(await (await response).path(),'utf8'))
+  }
+  const checkDB=async name=>{
+    assert.deepEqual(await p.evaluate(async()=> (await indexedDB.databases()).map(v=>v.name)),[name])
+    const pages=context.pages().map(tab=>tab.url())
+    console.log('Context pages',pages)
+    assert.deepEqual(pages.filter(v=>!v.startsWith('edge://downloads-hub/')),[p.url()])
+  }
+  await p.goto(url+'?app=twins')
+  await p.locator('.decision').waitFor()
+  assert.match(await p.title(),/审稿人二号/)
+  await click('设置')
+  const saved=await download('备份全部')
+  assert.equal(saved.schema,'dcim.reviewer.workspace/1')
+  saved.data.draft.title='备份稿件 QA'
+  await click('设置')
+  await upload('合并备份',make(saved))
+  await see('备份稿件 QA')
+  await click('验证计划')
+  const task=await download('导出双生任务')
+  assert.equal(task.payload.goal,'window')
+  const s={...preset('window'),t:4},u=[1,1,0,0],v=[0,0,1,1]
+  const old=backup({s,a:[u,u,v,v],b:[u,v,u,v],method:'QA',tries:1},[],{title:'实验 QA',origin:task.payload.origin,condition:'合成测试',note:''})
+  await upload('导入',make(JSON.parse(old)))
+  await click('附到当前稿件')
+  await see('双生实验 · 1')
+  const again=await download('导出复算任务')
+  assert.equal(again.id,JSON.parse(old).id)
+  await click('导出评审')
+  const record=await download('可恢复预审 · JSON')
+  assert.equal(record.schema,'dcim.reviewer/1')
+  assert.equal(record.draft.tests.length,1)
+  await upload('导入',make(record))
+  await click('验证计划')
+  await see('双生实验 · 1')
+  await click('设置')
+  const notes=make({papers:[{...library[0],title:'教学笔记 QA',architecture:['synthetic review']}]})
+  await upload('导入阅读笔记',notes)
+  await see('即将新增 1 条笔记')
+  await click('确认导入')
+  await see('教学笔记 QA')
+  const fixture=await context.newPage()
+  await fixture.setContent('<title>Synthetic paper</title><p>Testing only</p><p style="page-break-before:always">Orchidvector TestVectorAlpha</p>')
+  const pdf=await fixture.pdf({format:'A4'})
+  await fixture.close()
+  await upload('导入 PDF',make(pdf,'test.pdf','application/pdf'))
+  await see('可检索文本 2 页')
+  await p.getByRole('textbox',{name:'题名',exact:true}).fill('Synthetic PDF QA')
+  await click('加入本地文献库')
+  await see('Synthetic PDF QA')
+  await click('新建预审')
+  await p.getByLabel('研究方案',{exact:true}).fill('Orchidvector TestVectorAlpha')
+  await click('开始预审')
+  await click('查看原文')
+  await see('第 2 / 2 页')
+  await p.locator('canvas[style*="opacity: 1"]').waitFor()
+  await p.keyboard.press('Escape')
+  await p.reload()
+  await see('仅找到相关线索')
+  await checkDB('dcim-reviewer-1')
+  await shot(p,'standalone-review')
+  console.log('PASS · standalone entry, v1 merge, task, legacy attachment, replay, private notes, PDF retrieval and reload')
+})

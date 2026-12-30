@@ -1,0 +1,43 @@
+{
+  "name": "dcim-reviewer",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "predev": "node scripts/pdf-resources.mjs",
+    "prebuild": "node scripts/pdf-resources.mjs",
+    "dev": "vite --host 127.0.0.1 --port 5202 --strictPort",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5202 --strictPort",
+    "test": "node --test test/*.test.mjs",
+    "test:ui": "node scripts/verify-ui.mjs",
+    "desktop": "npm run build && node scripts/fetch-desktop.mjs && node scripts/package.mjs",
+    "desktop:full": "npm run build && node scripts/fetch-desktop.mjs --full && node scripts/package.mjs --full",
+    "test:win": "node scripts/verify-win.mjs",
+    "fetch:desktop": "node scripts/fetch-desktop.mjs",
+    "bundle": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/bundle.ps1",
+    "model": "node scripts/fetch-desktop.mjs --full",
+    "package": "npm run desktop && npm run bundle",
+    "bundle:full": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/bundle.ps1 -Full",
+    "package:full": "npm run desktop:full && npm run bundle && npm run bundle:full"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "0.468.0",
+    "fflate": "0.8.3",
+    "idb-keyval": "6.2.2",
+    "pdfjs-dist": "5.4.624"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "playwright": "1.66.1"
+  }
+}
